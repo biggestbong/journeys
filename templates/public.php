@@ -54,7 +54,10 @@
 	<?php if (!empty($_['mapUrl'])): ?>
 	<div class="jd-map">
 		<img class="jd-map-img" src="<?php p($_['mapUrl']); ?>" loading="lazy"
-			alt="<?php p($l->t('Map of the journey route')); ?>">
+			alt="<?php p($l->t($_['hasCampsites'] ? 'Map of the journey with campsites' : 'Map of the journey route')); ?>">
+		<?php if ($_['hasCampsites']): ?>
+			<p class="jd-map-legend"><span aria-hidden="true">◆</span> <?php p($l->t('Campsites')); ?></p>
+		<?php endif; ?>
 	</div>
 	<?php endif; ?>
 
@@ -89,6 +92,25 @@
 				<?php endif; ?>
 				<?php if (!empty($e['body'])): ?>
 					<p class="jd-body"><?php print_unescaped(nl2br(htmlspecialchars($e['body'], ENT_QUOTES))); ?></p>
+				<?php endif; ?>
+				<?php if ($e['campsites']): ?>
+					<div class="jd-campsites">
+						<h3><?php p($l->t('Campsites')); ?></h3>
+						<ul class="jd-campsite-list">
+							<?php foreach ($e['campsites'] as $campsite): ?>
+								<li class="jd-campsite">
+									<strong><?php p($campsite->name); ?></strong>
+									<p><?php p($l->t('GPS coordinates')); ?> · <?php p($campsite->lat . ', ' . $campsite->lon); ?></p>
+									<?php if ($campsite->nightlyPrice !== null): ?>
+										<p><?php p($l->t('Price per night')); ?> · <?php p($campsite->nightlyPrice . ' ' . $campsite->currency); ?></p>
+									<?php endif; ?>
+									<?php if ($campsite->amenities !== null): ?>
+										<p class="jd-campsite-amenities"><?php p($campsite->amenities); ?></p>
+									<?php endif; ?>
+								</li>
+							<?php endforeach; ?>
+						</ul>
+					</div>
 				<?php endif; ?>
 				<?php if (!empty($e['photos'])): ?>
 					<div class="jd-photos">
@@ -196,6 +218,14 @@ body > footer { display: none; }
 	border-radius: 12px; padding: 2px 10px; font-size: .9em; }
 .jd-entry-title { font-size: 1.3em; margin: 4px 0 6px; }
 .jd-body { line-height: 1.55; margin: 0 0 12px; white-space: normal; }
+.jd-campsites { margin: 8px 0 12px; }
+.jd-map-legend { margin: 4px 0 0; }
+.jd-map-legend span { color: #ac4e10; }
+.jd-campsites h3 { margin: 0 0 6px; }
+.jd-campsite-list { display: grid; gap: 8px; list-style: none; padding: 0; margin: 0; }
+.jd-campsite { padding: 8px 12px; border: 1px solid var(--color-border, #ddd); border-radius: 8px; overflow-wrap: anywhere; }
+.jd-campsite p { margin: 2px 0 0; }
+.jd-campsite-amenities { white-space: pre-wrap; }
 .jd-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
 .jd-photo { margin: 0; }
 .jd-photo img { width: 100%; height: 200px; object-fit: cover; border-radius: 8px; display: block; background: var(--color-background-dark, #e0e0e0); }

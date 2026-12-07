@@ -21,6 +21,8 @@ class Journal {
         public ?string $createdAt = null,
         public ?string $updatedAt = null,
         public ?string $completedAt = null,
+        public ?string $tripStartDate = null,
+        public ?string $tripEndDate = null,
     ) {}
 
     public static function fromRow(array $row): self {
@@ -36,6 +38,8 @@ class Journal {
             $row['created_at'] ?? null,
             $row['updated_at'] ?? null,
             $row['completed_at'] ?? null,
+            $row['trip_start_date'] ?? null,
+            $row['trip_end_date'] ?? null,
         );
     }
 

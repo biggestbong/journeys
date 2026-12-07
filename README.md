@@ -7,6 +7,7 @@ Automatically clusters your photos by time and location into journeys (trips, va
 - **Journey albums:** created daily in the background (opt-in), named after place and dates, e.g. `Iceland — Aug 12–19, 2024`. Names can be changed in the app's *Trips* view and survive reclustering. A notification tells you when new albums appear.
 - **Home-aware clustering:** local days and trips are clustered with separate thresholds; adjacent trips in the same country within a week are merged, so road trips and long vacations stay one journey.
 - **Journals:** a travel diary with day entries auto-filled from your photos. Share with users or groups for co-editing, or publish to a revocable public link with route map and travel stats.
+- In the **Camper diary**, you can plan trips by hand, edit their dates and description, and record daily routes and campsites. Trips also appear under *Travel diaries*.
 - **Trips:** the Journeys app lists your trips (away from home, at least one night) as cards; day trips and journeys near home are one switch away.
 - **Videos:** render any journey or Photos album into an MP4 highlight reel from the *Trips* or *Videos* view, or automatically for new trips. Saved to `Documents/Journeys Movies/` and playable in the Nextcloud Viewer. Optionally weaves in short clips, with their own sound, from the trip's videos (on by default; turn it off in personal settings if rendering, which takes about a third longer, is too slow).
 - **Year in review:** with automatic videos on, Journeys creates a film of about five minutes of the whole year on 28 December: an opening montage, a chapter for every month, a small map before every journey, and the year in numbers at the end. Render one any time with `journeys:render-year-review`.
@@ -52,3 +53,22 @@ php occ app:update journeys
 ```
 
 Full history: [CHANGELOG.md](CHANGELOG.md)
+
+## Try the camper diary in Nextcloud
+
+Build the frontend from this branch with `npm ci` and `npm run build`. Install the app, including the generated `js/` directory, in a test Nextcloud instance. Run `php occ app:enable journeys` from the Nextcloud directory for a fresh installation. For an existing Journeys installation, replace the app code and run `php occ upgrade` as the Nextcloud web server user.
+
+1. Open **Journeys → Camper diary** (**Wohnmobil-Reisetagebuch** in German). Choose **New trip**, enter a title, start and end dates, and a description, then save. Use **Edit trip** to change them later. Dates can also be left blank.
+2. Choose **Add daily route**, set the date and enter the start and destination as decimal coordinates. Add and reorder any intermediate stops, then save. Each trip can have one route per day.
+3. In **Travel diaries**, open the journal and select an existing day in the calendar. In that entry's **Campsites** section, choose **Add campsite**. Enter a name, coordinates, and any amenities. Repeat to add more campsites to the same entry. For the optional price per night, enter the amount and a three-letter currency code such as EUR. The Camper diary uses the same campsite records.
+4. Reload the page, reopen the trip, and check that edits persist. The existing **Travel diaries** view shows the same diary and its day entries. The manually entered trip dates are independent of the date range calculated from those entries.
+5. To verify permissions, open the Camper diary with a second account. The trip should appear only after you share the diary with that account or one of its groups in **Travel diaries**. To verify public sharing, create or open the journal's share link in a private browser window. Each campsite appears under its diary entry, with coordinates and any saved price and amenities. Diamonds mark campsite locations on the map.
+
+The API smoke test creates and removes its own fixtures. Set the base URL and credentials for two accounts on the test instance, then run it with Python 3. Use app passwords for accounts protected by two-factor authentication.
+
+```sh
+BASE_URL=http://localhost:8095 \
+OWNER_USER=owner OWNER_PW='<app-password>' \
+MEMBER_USER=member MEMBER_PW='<app-password>' \
+python3 tests/integration/camper_access_test.py
+```

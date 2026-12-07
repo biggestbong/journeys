@@ -10,6 +10,14 @@
 						<BookOpenVariant :size="20" />
 					</template>
 				</NcAppNavigationItem>
+			<NcAppNavigationItem :name="t('journeys', 'Camper diary')"
+				:class="{ 'journeys-nav--active': view === 'camper' }"
+				:aria-current="view === 'camper' ? 'page' : null"
+				href="#/camper">
+				<template #icon>
+					<Caravan :size="20" />
+				</template>
+			</NcAppNavigationItem>
 				<NcAppNavigationItem :name="t('journeys', 'Trips')"
 					:class="{ 'journeys-nav--active': view === 'trips' }"
 					:aria-current="view === 'trips' ? 'page' : null"
@@ -46,6 +54,7 @@
 		</NcAppNavigation>
 		<NcAppContent>
 			<DiaryApp v-if="view === 'diary'" />
+			<CamperView v-else-if="view === 'camper'" />
 			<TripsView v-else-if="view === 'trips'" />
 			<VideosView v-else />
 		</NcAppContent>
@@ -61,16 +70,18 @@ import NcAppNavigationItem from '@nextcloud/vue/dist/Components/NcAppNavigationI
 import NcAppContent from '@nextcloud/vue/dist/Components/NcAppContent.js'
 import NcCounterBubble from '@nextcloud/vue/dist/Components/NcCounterBubble.js'
 import BookOpenVariant from 'vue-material-design-icons/BookOpenVariant.vue'
+import Caravan from 'vue-material-design-icons/Caravan.vue'
 import MapMarkerPath from 'vue-material-design-icons/MapMarkerPath.vue'
 import VideoOutline from 'vue-material-design-icons/VideoOutline.vue'
 import CogOutline from 'vue-material-design-icons/CogOutline.vue'
 
 import DiaryApp from './DiaryApp.vue'
+import CamperView from './CamperView.vue'
 import TripsView from './TripsView.vue'
 import VideosView from './VideosView.vue'
 import { media, refresh } from '../store/media.js'
 
-const VIEWS = ['diary', 'trips', 'videos']
+const VIEWS = ['diary', 'camper', 'trips', 'videos']
 
 function viewFromHash() {
 	const name = window.location.hash.replace(/^#\/?/, '')
@@ -81,8 +92,8 @@ export default {
 	name: 'App',
 	components: {
 		NcContent, NcAppNavigation, NcAppNavigationItem, NcAppContent, NcCounterBubble,
-		BookOpenVariant, MapMarkerPath, VideoOutline, CogOutline,
-		DiaryApp, TripsView, VideosView,
+		BookOpenVariant, Caravan, MapMarkerPath, VideoOutline, CogOutline,
+		DiaryApp, CamperView, TripsView, VideosView,
 	},
 	data() {
 		return {

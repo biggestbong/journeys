@@ -25,17 +25,26 @@ class JournalService {
         private IGroupManager $groupManager,
         private IRootFolder $rootFolder,
         private DiaryPhotoFetcher $photoFetcher,
+        private CamperRepository $camper,
     ) {}
 
     // -- journals ----------------------------------------------------------------
 
-    public function createJournal(string $userId, ?string $title, ?string $description = null): int {
+    public function createJournal(
+        string $userId,
+        ?string $title,
+        ?string $description = null,
+        ?string $tripStartDate = null,
+        ?string $tripEndDate = null,
+    ): int {
         $now = $this->now();
         $qb = $this->db->getQueryBuilder();
         $qb->insert('journeys_journals')->values([
             'user_id' => $qb->createNamedParameter($userId),
             'title' => $qb->createNamedParameter(Journal::sanitizeTitle($title)),
             'description' => $qb->createNamedParameter($this->nullableText($description)),
+            'trip_start_date' => $qb->createNamedParameter($tripStartDate),
+            'trip_end_date' => $qb->createNamedParameter($tripEndDate),
             'created_at' => $qb->createNamedParameter($now),
             'updated_at' => $qb->createNamedParameter($now),
         ]);
@@ -122,8 +131,7 @@ class JournalService {
 
     /**
      * Update mutable journal metadata (full co-edit — any member). Only keys present
-     * in $fields are touched. Recognized: title, description, coverFileid.
-     * start/end dates are derived from entries, not set here.
+     * in $fields are touched. Trip dates are separate from the derived entry range.
      */
     public function updateJournal(string $userId, int $journalId, array $fields): bool {
         $this->requireAccess($userId, $journalId);
@@ -140,6 +148,11 @@ class JournalService {
             $cover = $fields['coverFileid'] !== null ? (int)$fields['coverFileid'] : null;
             $qb->set('cover_fileid', $qb->createNamedParameter($cover, IQueryBuilder::PARAM_INT));
         }
+        foreach (['tripStartDate' => 'trip_start_date', 'tripEndDate' => 'trip_end_date'] as $key => $column) {
+            if (array_key_exists($key, $fields)) {
+                $qb->set($column, $qb->createNamedParameter($fields[$key]));
+            }
+        }
         // No user_id scoping: access is already authorized via requireAccess, and
         // scoping by owner here would silently no-op a collaborator's edit.
         $qb->where($qb->expr()->eq('id', $qb->createNamedParameter($journalId, IQueryBuilder::PARAM_INT)));
@@ -149,10 +162,12 @@ class JournalService {
 
     public function deleteJournal(string $userId, int $journalId): bool {
         $this->requireOwner($userId, $journalId);
-        $this->db->beginTransaction();
-        try {
+        return $this->withLockedJournal($userId, $journalId, function () use ($userId, $journalId): bool {
+            $this->requireOwner($userId, $journalId);
             $entryIds = $this->entryIdsForJournal($journalId);
             $this->deletePhotosForEntries($entryIds);
+            $this->camper->deleteCampsitesForEntries($entryIds);
+            $this->camper->deleteRoutesForJournal($journalId);
 
             $qb = $this->db->getQueryBuilder();
             $qb->delete('journeys_journal_entries')
@@ -172,12 +187,35 @@ class JournalService {
                 ->andWhere($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)));
             $qb->executeStatement();
 
+            return true;
+        });
+    }
+
+    /**
+     * Serialize child writes and parent deletion on the same journal row. The
+     * no-op update takes a write lock on all supported databases, including SQLite.
+     *
+     * @template T
+     * @param \Closure(Journal): T $operation
+     * @return T
+     */
+    public function withLockedJournal(string $userId, int $journalId, \Closure $operation): mixed {
+        $this->requireAccess($userId, $journalId);
+        $this->db->beginTransaction();
+        try {
+            $qb = $this->db->getQueryBuilder();
+            $qb->update('journeys_journals')
+                ->set('id', 'id')
+                ->where($qb->expr()->eq('id', $qb->createNamedParameter($journalId, IQueryBuilder::PARAM_INT)));
+            $qb->executeStatement();
+
+            $result = $operation($this->requireAccess($userId, $journalId));
             $this->db->commit();
+            return $result;
         } catch (\Throwable $e) {
             $this->db->rollBack();
             throw $e;
         }
-        return true;
     }
 
     /**
@@ -379,15 +417,11 @@ class JournalService {
             ->where($qb->expr()->eq('user_id', $qb->createNamedParameter($userId)));
         $journalIds = array_map(static fn(array $r) => (int)$r['id'], $qb->executeQuery()->fetchAll());
         foreach ($journalIds as $journalId) {
-            $this->deletePhotosForEntries($this->entryIdsForJournal($journalId));
-            foreach (['journeys_journal_entries', 'journeys_journal_members', 'journeys_journal_consents'] as $table) {
-                $d = $this->db->getQueryBuilder();
-                $d->delete($table)->where($d->expr()->eq('journal_id', $d->createNamedParameter($journalId, IQueryBuilder::PARAM_INT)));
-                $d->executeStatement();
+            try {
+                $this->deleteJournal($userId, $journalId);
+            } catch (JournalNotFoundException) {
+                // Another request already deleted this journal.
             }
-            $d = $this->db->getQueryBuilder();
-            $d->delete('journeys_journals')->where($d->expr()->eq('id', $d->createNamedParameter($journalId, IQueryBuilder::PARAM_INT)));
-            $d->executeStatement();
         }
     }
 
@@ -484,7 +518,12 @@ class JournalService {
     // -- entries --------------------------------------------------------------
 
     public function createEntry(string $userId, int $journalId, string $entryDate, ?string $title = null, ?string $body = null, int $sortOrder = 0): int {
-        $this->requireAccess($userId, $journalId);
+        return $this->withLockedJournal($userId, $journalId, function () use ($userId, $journalId, $entryDate, $title, $body, $sortOrder): int {
+            return $this->insertEntry($userId, $journalId, $entryDate, $title, $body, $sortOrder);
+        });
+    }
+
+    private function insertEntry(string $userId, int $journalId, string $entryDate, ?string $title, ?string $body, int $sortOrder): int {
         $now = $this->now();
         $qb = $this->db->getQueryBuilder();
         $qb->insert('journeys_journal_entries')->values([
@@ -544,20 +583,16 @@ class JournalService {
 
     public function deleteEntry(string $userId, int $entryId): bool {
         $journalId = $this->requireEntryJournalId($userId, $entryId);
-        $this->db->beginTransaction();
-        try {
+        return $this->withLockedJournal($userId, $journalId, function () use ($journalId, $entryId): bool {
             $this->deletePhotosForEntries([$entryId]);
+            $this->camper->deleteCampsitesForEntries([$entryId]);
             $qb = $this->db->getQueryBuilder();
             $qb->delete('journeys_journal_entries')
                 ->where($qb->expr()->eq('id', $qb->createNamedParameter($entryId, IQueryBuilder::PARAM_INT)));
             $qb->executeStatement();
-            $this->db->commit();
-        } catch (\Throwable $e) {
-            $this->db->rollBack();
-            throw $e;
-        }
-        $this->recomputeJournalDates($journalId);
-        return true;
+            $this->recomputeJournalDates($journalId);
+            return true;
+        });
     }
 
     /** Derive journal start/end from its entries' dates (or null when empty). */
@@ -577,7 +612,7 @@ class JournalService {
         $u->executeStatement();
     }
 
-    /** A single entry (with photos) within a journal, or null. */
+    /** A single entry (with photos and campsites) within a journal, or null. */
     public function getEntry(int $journalId, int $entryId): ?JournalEntry {
         $qb = $this->db->getQueryBuilder();
         $qb->select('*')->from('journeys_journal_entries')
@@ -590,11 +625,12 @@ class JournalService {
         $entry = JournalEntry::fromRow($row);
         $byId = [$entry->id => $entry];
         $this->attachPhotos($byId);
+        $entry->campsites = $this->camper->listCampsites($journalId, $entryId);
         return $entry;
     }
 
-    /** @return JournalEntry[] ordered by date then sort_order, each with photos */
-    public function listEntries(int $journalId): array {
+    /** @return JournalEntry[] ordered by date then sort_order */
+    public function listEntries(int $journalId, bool $withPhotos = true, bool $withCampsites = true): array {
         $qb = $this->db->getQueryBuilder();
         $qb->select('*')->from('journeys_journal_entries')
             ->where($qb->expr()->eq('journal_id', $qb->createNamedParameter($journalId, IQueryBuilder::PARAM_INT)))
@@ -612,7 +648,16 @@ class JournalService {
             $entries[] = $entry;
             $byId[$entry->id] = $entry;
         }
-        $this->attachPhotos($byId);
+        if ($withPhotos) {
+            $this->attachPhotos($byId);
+        }
+        if ($withCampsites) {
+            foreach ($this->camper->listCampsites($journalId) as $campsite) {
+                if (isset($byId[$campsite->entryId])) {
+                    $byId[$campsite->entryId]->campsites[] = $campsite;
+                }
+            }
+        }
         return $entries;
     }
 

@@ -139,7 +139,7 @@
 							'daycal__day--today': cell.isToday,
 						}"
 						:title="cell.title"
-						@click="newDay = cell.date">
+						@click="selectDay(cell.date)">
 						<span class="daycal__num">{{ cell.day }}</span>
 						<span v-if="cell.count" class="daycal__count">{{ cell.count }}</span>
 					</button>
@@ -150,7 +150,7 @@
 				:name="t('journeys', 'No entries yet')"
 				:description="t('journeys', 'Pick a day to add a journal entry.')" />
 
-			<div v-for="entry in sortedEntries" :key="entry.id" class="entry-card">
+			<div v-for="entry in sortedEntries" :id="'journal-entry-' + entry.id" :key="entry.id" class="entry-card" tabindex="-1">
 				<div class="entry-card__head">
 					<span class="entry-card__date">{{ entry.date }}</span>
 					<span v-if="entry.location && entry.location.placeLabel" class="entry-card__place">
@@ -191,6 +191,10 @@
 				<NcButton type="tertiary" @click="openPicker(entry)">
 					{{ t('journeys', 'Add / choose photos') }}
 				</NcButton>
+				<EntryCampsites :journal-id="currentJournal.id"
+					:entry-id="entry.id"
+					:campsites="entry.campsites"
+					@change="entry.campsites = $event" />
 			</div>
 		</div>
 
@@ -262,6 +266,7 @@ import NcCheckboxRadioSwitch from '@nextcloud/vue/dist/Components/NcCheckboxRadi
 import NcModal from '@nextcloud/vue/dist/Components/NcModal.js'
 import NcLoadingIcon from '@nextcloud/vue/dist/Components/NcLoadingIcon.js'
 import NcEmptyContent from '@nextcloud/vue/dist/Components/NcEmptyContent.js'
+import EntryCampsites from '../components/EntryCampsites.vue'
 
 const API = generateUrl('/apps/journeys/diary')
 
@@ -274,7 +279,7 @@ function todayStr() {
 
 export default {
 	name: 'DiaryApp',
-	components: { NcButton, NcCheckboxRadioSwitch, NcModal, NcLoadingIcon, NcEmptyContent },
+	components: { NcButton, NcCheckboxRadioSwitch, NcModal, NcLoadingIcon, NcEmptyContent, EntryCampsites },
 	data() {
 		return {
 			loading: true,
@@ -555,6 +560,15 @@ export default {
 				this.$set(this.currentJournal, 'coverFileid', fileid)
 			} catch (e) { showError(this.t('journeys', 'Could not set cover photo')) }
 		},
+		selectDay(date) {
+			this.newDay = date
+			const entry = this.sortedEntries.find(item => item.date === date)
+			if (entry) {
+				const card = document.getElementById('journal-entry-' + entry.id)
+				card?.focus({ preventScroll: true })
+				card?.scrollIntoView({ block: 'start' })
+			}
+		},
 		async addDay() {
 			if (!this.newDay) return
 			await axios.post(API + '/journals/' + this.currentJournal.id + '/entries', { date: this.newDay })
@@ -578,7 +592,8 @@ export default {
 			}
 		},
 		async deleteEntry(entry) {
-			if (!window.confirm(this.t('journeys', 'Delete this entry?'))) return
+			const message = entry.campsites.length ? 'Delete this entry and its campsites?' : 'Delete this entry?'
+			if (!window.confirm(this.t('journeys', message))) return
 			await axios.delete(API + '/entries/' + entry.id)
 			await this.reloadCurrent()
 		},

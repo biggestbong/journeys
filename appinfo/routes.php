@@ -36,6 +36,18 @@ return [
         ['name' => 'journeys#albums', 'url' => '/api/albums', 'verb' => 'GET'],
         ['name' => 'journeys#render', 'url' => '/api/albums/{albumId}/render', 'verb' => 'POST'],
 
+        ['name' => 'camper#index', 'url' => '/camper/trips', 'verb' => 'GET'],
+        ['name' => 'camper#create', 'url' => '/camper/trips', 'verb' => 'POST'],
+        ['name' => 'camper#show', 'url' => '/camper/trips/{id}', 'verb' => 'GET'],
+        ['name' => 'camper#update', 'url' => '/camper/trips/{id}', 'verb' => 'PUT'],
+        ['name' => 'camper#createEntry', 'url' => '/camper/trips/{id}/entries', 'verb' => 'POST'],
+        ['name' => 'camper#createRoute', 'url' => '/camper/trips/{id}/routes', 'verb' => 'POST'],
+        ['name' => 'camper#updateRoute', 'url' => '/camper/trips/{id}/routes/{routeId}', 'verb' => 'PUT'],
+        ['name' => 'camper#destroyRoute', 'url' => '/camper/trips/{id}/routes/{routeId}', 'verb' => 'DELETE'],
+        ['name' => 'camper#createCampsite', 'url' => '/camper/trips/{id}/campsites', 'verb' => 'POST'],
+        ['name' => 'camper#updateCampsite', 'url' => '/camper/trips/{id}/campsites/{campsiteId}', 'verb' => 'PUT'],
+        ['name' => 'camper#destroyCampsite', 'url' => '/camper/trips/{id}/campsites/{campsiteId}', 'verb' => 'DELETE'],
+
         // --- Travel diary (Increment 1) ---
         ['name' => 'diary#index', 'url' => '/diary/journals', 'verb' => 'GET'],
         ['name' => 'diary#setClusteringConsent', 'url' => '/diary/clustering-consent', 'verb' => 'POST'],

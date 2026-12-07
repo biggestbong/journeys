@@ -10,7 +10,7 @@ use Psr\Log\LoggerInterface;
 
 /**
  * Renders a static travel-route map (PNG) for a sequence of geolocated points:
- * a real OSM raster basemap with the route line and numbered stop markers
+ * a real OSM raster basemap with the route line, numbered stops and campsite markers
  * composited on top. The image is generated server-side (GD) and cached in
  * app-data keyed by a hash of the points, so the public share page can embed it
  * as a plain <img> — no client JS and no CSP changes.
@@ -38,17 +38,22 @@ class StaticRouteMapService {
 
     /**
      * PNG bytes for the given route, or null if it can't be produced (GD
-     * missing, no tiles reachable, <2 points). Cached after first render.
+     * missing, no tiles reachable or no route/campsites). Cached after first render.
      *
      * @param array<int,array{lat:float,lon:float}> $points in travel order
+     * @param array<int,array{lat:float,lon:float}> $campsites markers drawn independently of the route
      */
-    public function pngForPoints(array $points): ?string {
-        if (count($points) < 2 || !\function_exists('imagecreatetruecolor')) {
+    public function pngForPoints(array $points, array $campsites = []): ?string {
+        if ((count($points) < 2 && !$campsites) || !\function_exists('imagecreatetruecolor')) {
             return null;
         }
-        $key = sha1(json_encode(array_map(static fn($p) => [
+        $coordinates = static fn(array $items): array => array_map(static fn(array $p): array => [
             round($p['lat'], 5), round($p['lon'], 5),
-        ], $points))) . '.png';
+        ], $items);
+        $keyData = $campsites
+            ? ['route' => $coordinates($points), 'campsites' => $coordinates($campsites)]
+            : $coordinates($points);
+        $key = sha1(json_encode($keyData)) . '.png';
 
         $folder = $this->mapsFolder();
         if ($folder !== null) {
@@ -62,7 +67,7 @@ class StaticRouteMapService {
             }
         }
 
-        $png = $this->render($points);
+        $png = $this->render($points, $campsites);
         if ($png === null) {
             return null;
         }
@@ -96,10 +101,10 @@ class StaticRouteMapService {
         }
     }
 
-    /** @param array<int,array{lat:float,lon:float}> $points */
-    private function render(array $points): ?string {
-        $lats = array_column($points, 'lat');
-        $lons = array_column($points, 'lon');
+    private function render(array $points, array $campsites): ?string {
+        $allPoints = array_merge($points, $campsites);
+        $lats = array_column($allPoints, 'lat');
+        $lons = array_column($allPoints, 'lon');
         $minLat = min($lats); $maxLat = max($lats);
         $minLon = min($lons); $maxLon = max($lons);
 
@@ -115,7 +120,7 @@ class StaticRouteMapService {
         }
 
         $centerX = $this->lonToPx(($minLon + $maxLon) / 2, $z);
-        $centerY = $this->latToPx(($minLat + $maxLat) / 2, $z);
+        $centerY = ($this->latToPx($minLat, $z) + $this->latToPx($maxLat, $z)) / 2;
         $originX = $centerX - self::WIDTH / 2;
         $originY = $centerY - self::HEIGHT / 2;
 
@@ -148,10 +153,11 @@ class StaticRouteMapService {
             return null; // no basemap → don't ship a blank box
         }
 
-        $pts = array_map(fn($p) => [
+        $project = fn(array $p): array => [
             'x' => (int)round($this->lonToPx($p['lon'], $z) - $originX),
             'y' => (int)round($this->latToPx($p['lat'], $z) - $originY),
-        ], $points);
+        ];
+        $pts = array_map($project, $points);
 
         $accent = imagecolorallocate($canvas, 0x00, 0x67, 0x9e);
         $white = imagecolorallocate($canvas, 255, 255, 255);
@@ -169,6 +175,15 @@ class StaticRouteMapService {
             $fw = imagefontwidth(5) * strlen($label);
             $fh = imagefontheight(5);
             imagestring($canvas, 5, $pt['x'] - intdiv($fw, 2), $pt['y'] - intdiv($fh, 2), $label, $white);
+        }
+
+        if ($campsites) {
+            $orange = imagecolorallocate($canvas, 0xac, 0x4e, 0x10);
+            foreach ($campsites as $campsite) {
+                ['x' => $x, 'y' => $y] = $project($campsite);
+                imagefilledpolygon($canvas, [$x, $y - 12, $x + 12, $y, $x, $y + 12, $x - 12, $y], $white);
+                imagefilledpolygon($canvas, [$x, $y - 9, $x + 9, $y, $x, $y + 9, $x - 9, $y], $orange);
+            }
         }
 
         $this->drawAttribution($canvas);
@@ -219,7 +234,8 @@ class StaticRouteMapService {
 
     /** Web-Mercator latitude → absolute pixel Y at zoom $z. */
     private function latToPx(float $lat, int $z): float {
-        $rad = deg2rad($lat);
+        // GPS latitude extends beyond the Web-Mercator tile coverage.
+        $rad = deg2rad(max(-85.05112878, min(85.05112878, $lat)));
         return (1 - log(tan($rad) + 1 / cos($rad)) / M_PI) / 2 * (1 << $z) * self::TILE;
     }
 }

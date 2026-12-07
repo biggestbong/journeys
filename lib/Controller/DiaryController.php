@@ -718,6 +718,7 @@ class DiaryController extends Controller {
                 'countryCode' => $entry->countryCode,
             ],
             'photos' => array_map([$this, 'serializePhoto'], $entry->photos),
+            'campsites' => $entry->campsites,
         ];
     }
 

@@ -49,6 +49,7 @@ class PublicDiaryController extends Controller {
             'title' => $e->title,
             'body' => $e->body,
             'place' => $this->placeText($e),
+            'campsites' => $e->campsites,
             'photos' => array_map(fn($p) => [
                 'thumb' => $this->photoUrl($token, $p->fileid, 'thumb'),
                 'url' => $this->photoUrl($token, $p->fileid, 'large'),
@@ -57,9 +58,8 @@ class PublicDiaryController extends Controller {
         ], $entries);
 
         $overview = $this->buildOverview($entries);
-        // The map image is generated lazily by the map() endpoint; here we only
-        // decide whether to emit the <img> (route needs 2+ distinct points).
-        $mapUrl = count($this->buildMapPoints($entries)) >= 2
+        $hasCampsites = $this->campsitePoints($entries) !== [];
+        $mapUrl = $hasCampsites || $this->buildMapPoints($entries) !== []
             ? $this->urlGenerator->linkToRoute('journeys.publicDiary.map', ['token' => $token])
             : null;
         // Cover: explicit journal cover (if still attached) else first available photo.
@@ -81,19 +81,22 @@ class PublicDiaryController extends Controller {
             Util::addHeader('meta', ['property' => 'og:image', 'content' => $cover]);
         }
 
-        return new TemplateResponse('journeys', 'public', [
+        $response = new TemplateResponse('journeys', 'public', [
             'title' => $journal->title,
             'description' => $journal->description,
             'overview' => $overview,
             'entries' => $viewEntries,
             'cover' => $cover,
             'mapUrl' => $mapUrl,
+            'hasCampsites' => $hasCampsites,
             'stats' => JournalStats::compute(
                 JournalStats::rowsFromEntries($entries),
                 array_sum(array_map(static fn(JournalEntry $e) => count($e->photos), $entries))
             ),
             'completed' => $journal->isCompleted(),
         ], TemplateResponse::RENDER_AS_PUBLIC);
+        $response->addHeader('Cache-Control', 'private, no-store');
+        return $response;
     }
 
     #[PublicPage]
@@ -123,13 +126,13 @@ class PublicDiaryController extends Controller {
         if ($journal === null) {
             return new NotFoundResponse();
         }
-        $points = $this->buildMapPoints($this->journalService->listEntries($journal->id));
-        $png = $this->routeMapService->pngForPoints($points);
+        $entries = $this->journalService->listEntries($journal->id, withPhotos: false);
+        $png = $this->routeMapService->pngForPoints($this->buildMapPoints($entries), $this->campsitePoints($entries));
         if ($png === null) {
             return new NotFoundResponse();
         }
         $resp = new DataDisplayResponse($png, Http::STATUS_OK, ['Content-Type' => 'image/png']);
-        $resp->cacheFor(86400, false, true);
+        $resp->addHeader('Cache-Control', 'private, no-store');
         return $resp;
     }
 
@@ -162,7 +165,7 @@ class PublicDiaryController extends Controller {
     }
 
     /**
-     * Geolocated entries in chronological order, for the inline SVG route map.
+     * Geolocated entries in chronological order, for the static route map.
      * Only entries that carry coordinates are plotted; the label is the entry's
      * resolved place (falling back to its date). Returned empty when fewer than
      * two distinct coordinates exist (a one-point "map" isn't worth drawing).
@@ -186,6 +189,17 @@ class PublicDiaryController extends Controller {
             $distinct[round($p['lat'], 4) . ',' . round($p['lon'], 4)] = true;
         }
         return count($distinct) >= 2 ? $points : [];
+    }
+
+    /** @param JournalEntry[] $entries */
+    private function campsitePoints(array $entries): array {
+        $points = [];
+        foreach ($entries as $entry) {
+            foreach ($entry->campsites as $campsite) {
+                $points[] = ['lat' => $campsite->lat, 'lon' => $campsite->lon];
+            }
+        }
+        return $points;
     }
 
     /**

@@ -9,6 +9,8 @@ namespace OCA\Journeys\Model;
 class JournalEntry {
     /** @var EntryPhoto[] */
     public array $photos = [];
+    /** @var list<Campsite> */
+    public array $campsites = [];
 
     public function __construct(
         public int $id,

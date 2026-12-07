@@ -73,12 +73,20 @@
       <argument type="service" id="OCP\IConfig"/>
       <argument type="service" id="OCA\Journeys\Service\AlbumCreator"/>
     </service>
+    <service id="OCA\Journeys\Service\CamperRepository">
+      <argument type="service" id="OCP\IDBConnection"/>
+    </service>
+    <service id="OCA\Journeys\Service\CamperService">
+      <argument type="service" id="OCA\Journeys\Service\JournalService"/>
+      <argument type="service" id="OCA\Journeys\Service\CamperRepository"/>
+    </service>
     <service id="OCA\Journeys\Service\JournalService">
       <argument type="service" id="OCP\IDBConnection"/>
       <argument type="service" id="OCP\IUserManager"/>
       <argument type="service" id="OCP\IGroupManager"/>
       <argument type="service" id="OCP\Files\IRootFolder"/>
       <argument type="service" id="OCA\Journeys\Service\DiaryPhotoFetcher"/>
+      <argument type="service" id="OCA\Journeys\Service\CamperRepository"/>
     </service>
     <service id="OCA\Journeys\Service\DiaryPhotoFetcher">
       <argument type="service" id="OCP\IDBConnection"/>
@@ -184,6 +192,12 @@
       <argument>%app_id%</argument>
       <argument type="service" id="OCP\IRequest"/>
       <argument type="service" id="OCP\EventDispatcher\IEventDispatcher"/>
+    </service>
+    <service id="OCA\Journeys\Controller\CamperController">
+      <argument>%app_id%</argument>
+      <argument type="service" id="OCP\IRequest"/>
+      <argument type="service" id="OCP\IUserSession"/>
+      <argument type="service" id="OCA\Journeys\Service\CamperService"/>
     </service>
     <service id="OCA\Journeys\Controller\DiaryController">
       <argument>%app_id%</argument>

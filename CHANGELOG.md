@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.39.0] - 2026-11-23
+### Added
+- The **Camper diary** view lets journal owners and collaborators create and edit trips with manually entered dates, record ordered daily routes, and attach campsite details to diary days.
+- Campsites can be edited directly inside diary days. Public diary links show them under their assigned entries and on the map.
+- The database upgrade adds camper tables and optional trip dates to existing journals. Dates derived from diary entries continue to drive the existing diary features.
+
 ## [0.38.0] - 2026-11-19
 ### Added
 - Videos: **Year in review.** A film of about five minutes of one year: an opening montage, a large heading for every month, a map card (from home to the destination, with name and dates) before every journey away from home, a slide where a chapter changes, and a closing card with the year in numbers (trips, days away, countries, farthest distance from home, photos). Journeys get about 70 % of the photos, weighted by length; the everyday photos of each month share the rest. Screenshots are left out.
